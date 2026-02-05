@@ -1,0 +1,19 @@
+{
+  "name": "@cursor-pm/db",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./client.ts",
+  "types": "./client.ts",
+  "scripts": {
+    "generate": "prisma generate",
+    "push": "prisma db push",
+    "migrate": "prisma migrate dev",
+    "studio": "prisma studio"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.10.0"
+  },
+  "devDependencies": {
+    "prisma": "^5.10.0"
+  }
+}

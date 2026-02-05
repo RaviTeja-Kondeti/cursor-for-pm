@@ -1,0 +1,17 @@
+{
+  "name": "@cursor-pm/agents",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./runners": "./runners/index.ts",
+    "./prompts": "./prompts/index.ts",
+    "./schemas": "./schemas/index.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.20.0",
+    "zod": "^3.22.4"
+  }
+}

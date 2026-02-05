@@ -1,0 +1,317 @@
+// Prisma schema for Cursor for PM
+// This defines all data models for the product discovery to engineering execution loop
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// CORE MODELS
+// ============================================
+
+// Project: The top-level container for all discovery work
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  status      String   @default("ACTIVE") // ACTIVE, ARCHIVED, COMPLETED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  sourceFiles    SourceFile[]
+  documentChunks DocumentChunk[]
+  insights       Insight[]
+  decisions      Decision[]
+  specs          Spec[]
+  handoffs       Handoff[]
+  runs           Run[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ============================================
+// SOURCE DATA MODELS
+// ============================================
+
+// SourceFile: Uploaded discovery documents (interviews, feedback, etc.)
+model SourceFile {
+  id           String   @id @default(cuid())
+  projectId    String
+  filename     String
+  originalName String
+  mimeType     String
+  size         Int
+  storagePath  String   // Local path or S3 key
+  storageType  String   @default("local") // "local" or "s3"
+  status       String   @default("PENDING") // PENDING, PROCESSING, PROCESSED, ERROR
+  errorMessage String?
+  metadata     String?  // JSON string for additional metadata
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  project  Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  chunks   DocumentChunk[]
+
+  @@index([projectId])
+  @@index([status])
+}
+
+// DocumentChunk: Processed chunks of source files for retrieval
+model DocumentChunk {
+  id           String   @id @default(cuid())
+  projectId    String
+  sourceFileId String
+  chunkIndex   Int      // Position in the original document
+  content      String   // The actual text content
+  charStart    Int      // Character offset start
+  charEnd      Int      // Character offset end
+  metadata     String?  // JSON string for additional metadata
+  createdAt    DateTime @default(now())
+
+  // Relations
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceFile SourceFile @relation(fields: [sourceFileId], references: [id], onDelete: Cascade)
+  citations  Citation[]
+
+  @@unique([sourceFileId, chunkIndex])
+  @@index([projectId])
+  @@index([sourceFileId])
+}
+
+// ============================================
+// AGENT OUTPUT MODELS
+// ============================================
+
+// Insight: Extracted insights from discovery data
+model Insight {
+  id          String   @id @default(cuid())
+  projectId   String
+  runId       String?
+
+  // Content
+  title       String
+  description String
+  category    String   // PAIN_POINT, FEATURE_REQUEST, etc.
+  severity    String   // CRITICAL, HIGH, MEDIUM, LOW
+  frequency   String   // VERY_COMMON, COMMON, OCCASIONAL, RARE
+  confidence  Float    // 0.0 - 1.0
+
+  // Analysis
+  userQuotes  String   // JSON array of relevant quotes
+  patterns    String?  // JSON for identified patterns
+  metadata    String?  // JSON for additional metadata
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  run       Run?       @relation(fields: [runId], references: [id])
+  citations Citation[]
+
+  @@index([projectId])
+  @@index([category])
+  @@index([severity])
+  @@index([runId])
+}
+
+// Citation: Links insights/decisions to source evidence
+model Citation {
+  id        String   @id @default(cuid())
+  chunkId   String
+  insightId String?
+  decisionId String?
+
+  quote     String   // The exact quoted text
+  context   String?  // Surrounding context
+  relevance Float?   // How relevant this citation is
+
+  createdAt DateTime @default(now())
+
+  // Relations
+  chunk    DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  insight  Insight?      @relation(fields: [insightId], references: [id], onDelete: Cascade)
+  decision Decision?     @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@index([chunkId])
+  @@index([insightId])
+  @@index([decisionId])
+}
+
+// Decision: The ONE feature/solution to build next
+model Decision {
+  id          String   @id @default(cuid())
+  projectId   String
+  runId       String?
+
+  // The recommendation
+  title       String
+  summary     String
+  rationale   String   // Why this was chosen
+  confidence  Float    // 0.0 - 1.0
+
+  // Analysis (JSON strings)
+  assumptions String   // JSON array of key assumptions
+  risks       String   // JSON array of identified risks
+  alternatives String  // JSON array of other options considered
+  evidenceSummary String // JSON summary of supporting evidence
+
+  // Status
+  status      String   @default("PROPOSED") // PROPOSED, ACCEPTED, REJECTED, IMPLEMENTED
+  metadata    String?  // JSON for additional metadata
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  run       Run?       @relation(fields: [runId], references: [id])
+  citations Citation[]
+  specs     Spec[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([runId])
+}
+
+// Spec: Engineering-ready product specification
+model Spec {
+  id          String   @id @default(cuid())
+  projectId   String
+  decisionId  String?
+  runId       String?
+
+  // Spec content (all markdown)
+  title       String
+  version     String   @default("1.0")
+
+  // Structured sections
+  problem     String
+  users       String
+  goals       String
+  nonGoals    String
+  userStories String
+  uxFlow      String
+  requirements String   // Functional requirements
+  dataModel   String
+  edgeCases   String
+  acceptanceCriteria String
+  openQuestions String
+
+  // Full markdown for display
+  fullMarkdown String
+
+  status      String   @default("DRAFT") // DRAFT, REVIEW, APPROVED, IMPLEMENTED
+  metadata    String?  // JSON for additional metadata
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  decision Decision? @relation(fields: [decisionId], references: [id])
+  run      Run?      @relation(fields: [runId], references: [id])
+  handoffs Handoff[]
+
+  @@index([projectId])
+  @@index([decisionId])
+  @@index([status])
+  @@index([runId])
+}
+
+// Handoff: Engineering tasks and implementation notes
+model Handoff {
+  id          String   @id @default(cuid())
+  projectId   String
+  specId      String?
+  runId       String?
+
+  // Content
+  title       String
+  summary     String
+
+  // Structured sections
+  tasks       String   // JSON array of ordered engineering tasks
+  apiNotes    String
+  dataModelNotes String
+  testPlan    String
+  rolloutPlan String
+
+  // Full markdown for display
+  fullMarkdown String
+
+  // Metadata
+  estimatedEffort String?  // T-shirt size or story points
+  priority    String   @default("MEDIUM") // CRITICAL, HIGH, MEDIUM, LOW
+  metadata    String?  // JSON for additional metadata
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  spec    Spec?   @relation(fields: [specId], references: [id])
+  run     Run?    @relation(fields: [runId], references: [id])
+
+  @@index([projectId])
+  @@index([specId])
+  @@index([runId])
+}
+
+// ============================================
+// EXECUTION TRACKING
+// ============================================
+
+// Run: Tracks agent execution with full audit trail
+model Run {
+  id          String   @id @default(cuid())
+  projectId   String
+
+  // What was run
+  agentType   String   // INSIGHT, DECISION, SPEC, HANDOFF, FULL_PIPELINE
+  status      String   @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED, CANCELLED
+
+  // Timing
+  startedAt   DateTime?
+  completedAt DateTime?
+  durationMs  Int?
+
+  // Input/Output (JSON strings)
+  input       String?
+  output      String?
+
+  // Error tracking
+  errorMessage String?
+  errorStack   String?
+  retryCount   Int      @default(0)
+
+  // Token usage and cost tracking
+  modelName    String?
+  inputTokens  Int?
+  outputTokens Int?
+  totalTokens  Int?
+
+  metadata     String?  // JSON for additional metadata
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  insights  Insight[]
+  decisions Decision[]
+  specs     Spec[]
+  handoffs  Handoff[]
+
+  @@index([projectId])
+  @@index([agentType])
+  @@index([status])
+  @@index([createdAt])
+}

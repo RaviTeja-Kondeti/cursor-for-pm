@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+.next/
+out/
+build/
+dist/
+
+# Database
+*.db
+*.db-journal
+prisma/dev.db
+packages/db/prisma/dev.db
+
+# Environment files
+.env
+.env.local
+.env.*.local
+packages/db/.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Uploads (local storage)
+uploads/
+!uploads/.gitkeep
+
+# Conversation exports (personal)
+*.jsonl
+conversation-raw.jsonl
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+
+# Testing
+coverage/
+.nyc_output/
